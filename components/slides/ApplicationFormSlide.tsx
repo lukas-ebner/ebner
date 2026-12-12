@@ -30,7 +30,7 @@ interface ApplicationFormSlideProps {
   submitLabel?: string
   successHeadline?: string
   successBody?: string
-  recipientEmail?: string
+  encodedRecipientEmail?: string
   variant?: 'light' | 'dark'
   showActionCode?: boolean
   actionCodeLabel?: string
@@ -48,7 +48,7 @@ export function ApplicationFormSlide({
   submitLabel = 'Absenden',
   successHeadline = 'Danke.',
   successBody = 'Ich melde mich innerhalb von 24 Stunden mit einem Terminvorschlag.',
-  recipientEmail = 'lukas@lukasebner.de',
+  encodedRecipientEmail = 'bHVrYXNAbHVrYXNlYm5lci5kZQ==',
   variant = 'dark',
   showActionCode = false,
   actionCodeLabel = 'Aktionscode',
@@ -244,7 +244,7 @@ export function ApplicationFormSlide({
       if (trimmedCode) lines.push(`\nAktionscode: ${trimmedCode}`)
       const subject = encodeURIComponent(`Erstgespräch – ${company || name || 'Neue Anfrage'}`)
       const mailBody = encodeURIComponent(lines.join('\n\n'))
-      window.location.href = `mailto:${recipientEmail}?subject=${subject}&body=${mailBody}`
+      window.location.href = `mailto:${atob(encodedRecipientEmail)}?subject=${subject}&body=${mailBody}`
       trackLeadtimeEvent(
         'lt_demo_requested',
         {

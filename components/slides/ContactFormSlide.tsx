@@ -2,11 +2,12 @@
 
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
+import { ProtectedEmail } from '@/components/ProtectedEmail'
 
 interface ContactFormSlideProps {
   headline: string
   subtext?: string
-  email?: string
+  encodedEmail?: string
   phone?: string
   address?: string
   socials?: { label: string; url: string }[]
@@ -16,7 +17,7 @@ interface ContactFormSlideProps {
 export function ContactFormSlide({
   headline,
   subtext,
-  email,
+  encodedEmail,
   phone,
   address,
   socials,
@@ -45,17 +46,15 @@ export function ContactFormSlide({
           ) : null}
 
           <div className="mt-10 space-y-5">
-            {email ? (
+            {encodedEmail ? (
               <div>
                 <p className="font-mono text-pill uppercase tracking-widest text-text-dimmed">
                   E-Mail
                 </p>
-                <a
-                  href={`mailto:${email}`}
+                <ProtectedEmail
+                  encoded={encodedEmail}
                   className="mt-1 block font-body text-lg text-text-primary hover:text-brand"
-                >
-                  {email}
-                </a>
+                />
               </div>
             ) : null}
             {phone ? (
@@ -105,10 +104,10 @@ export function ContactFormSlide({
             <div className="flex h-full items-center justify-center rounded-xl bg-white p-12 text-center shadow-sm">
               <div>
                 <p className="font-display text-2xl font-normal text-text-primary">
-                  Danke für deine Nachricht.
+                  Dein E-Mail-Entwurf ist vorbereitet.
                 </p>
                 <p className="mt-3 font-body text-body text-text-dimmed">
-                  Ich melde mich in der Regel innerhalb von 24 Stunden.
+                  Bitte sende ihn in deinem E-Mail-Programm ab.
                 </p>
               </div>
             </div>
@@ -125,7 +124,8 @@ export function ContactFormSlide({
                 const body = encodeURIComponent(
                   `Name: ${data.get('name')}\nE-Mail: ${data.get('email')}\nUnternehmen: ${data.get('company')}\n\n${data.get('message')}`
                 )
-                window.location.href = `mailto:${email}?subject=${subject}&body=${body}`
+                if (!encodedEmail) return
+                window.location.href = `mailto:${atob(encodedEmail)}?subject=${subject}&body=${body}`
                 setSubmitted(true)
               }}
               className="space-y-5 rounded-xl bg-white p-8 shadow-sm lg:p-10"
