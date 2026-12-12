@@ -51,6 +51,7 @@ export default function RootLayout({
   return (
     <html lang="de" className="h-full">
       <head>
+        <noscript><style>{'.email-reveal{display:none}'}</style></noscript>
         {/* Fonts of the first screen, so the headline does not wait for the stylesheet. */}
         <link rel="preload" href="/fonts/DegularDisplay-Regular.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <link rel="preload" href="/fonts/InterDisplay-Regular.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />

@@ -18,7 +18,7 @@ slides:
   - template: contact-form
     headline: "Schreib mir."
     subtext: "Erzähl mir kurz, worum es geht – ich melde mich bei dir."
-    email: "info@lukasebner.de"
+    encodedEmail: "aW5mb0BsdWthc2VibmVyLmRl"
     phone: "+49 941 463 900 42"
     address: "Regensburg, Bayern"
     socials:

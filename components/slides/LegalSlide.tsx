@@ -2,6 +2,7 @@
 
 import { m as motion, useInView } from 'framer-motion'
 import { useRef } from 'react'
+import { ProtectedEmailText } from '@/components/ProtectedEmail'
 
 interface LegalSection {
   heading?: string
@@ -50,7 +51,7 @@ export function LegalSlide({ headline, sections }: LegalSlideProps) {
                     key={j}
                     className="font-body text-base leading-relaxed text-text-secondary lg:text-lg"
                   >
-                    {p}
+                    <ProtectedEmailText text={p} />
                   </p>
                 ))}
               </div>
