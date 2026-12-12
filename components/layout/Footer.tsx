@@ -2,7 +2,6 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { Github, Linkedin } from 'lucide-react'
 import { ProtectedEmail } from '@/components/ProtectedEmail'
-import { encodeEmail } from '@/lib/email-obfuscation'
 
 const footerLinkClass = 'font-body text-sm text-text-muted transition-colors hover:text-brand'
 
@@ -125,7 +124,7 @@ export function Footer() {
           </a>
           <br />
           <ProtectedEmail
-            encoded={encodeEmail('hi@lukasebner.de')}
+            encoded="aGlAbHVrYXNlYm5lci5kZQ=="
             className="mt-1 inline-block font-body text-sm text-text-muted transition-colors hover:text-brand"
           />
         </div>
