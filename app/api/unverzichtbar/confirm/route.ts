@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyToken, signToken, SITE_URL } from '@/lib/leadmagnet-token'
 import { createLead } from '@/lib/leadtime'
+import { mailConfigured, sendMail } from '@/lib/scaleway-mail'
 
 /**
  * GET /api/unverzichtbar/confirm?token=...
@@ -52,9 +53,9 @@ export async function GET(req: NextRequest) {
     return acc
   }, {})
 
-  // 3. Send download email via Resend
-  const resendKey = process.env.RESEND_API_KEY
-  if (resendKey) {
+  // 3. Send download email via Scaleway
+  const mailReady = mailConfigured()
+  if (mailReady) {
     const firstName = name?.trim().split(/\s+/)[0] || ''
     const greeting = firstName ? `Hi ${firstName},` : 'Hi,'
 
@@ -111,29 +112,22 @@ export async function GET(req: NextRequest) {
     }
 
     try {
-      const res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(mailPayload),
-      })
+      const res = await sendMail(mailPayload)
 
       if (!res.ok) {
         const errBody = await res.text()
-        console.error('[unverzichtbar/confirm] Download-mail Resend error:', errBody)
+        console.error('[unverzichtbar/confirm] Download-mail Scaleway mail error:', errBody)
       } else {
         const result = await res.json()
         console.log(
-          `[unverzichtbar/confirm] Download email sent to ${email} (Resend ID: ${result.id})`
+          `[unverzichtbar/confirm] Download email sent to ${email} (Scaleway ID: ${result.emails?.[0]?.id})`
         )
       }
     } catch (err) {
       console.error('[unverzichtbar/confirm] Failed to send download mail:', err)
     }
   } else {
-    console.warn('[unverzichtbar/confirm] RESEND_API_KEY not set, skipping download mail')
+    console.warn('[unverzichtbar/confirm] Scaleway mail (SCALEWAY_TEM_*) not configured, skipping download mail')
   }
 
   // 4. Redirect to thank-you page (absolute URL to avoid Docker container hostname)

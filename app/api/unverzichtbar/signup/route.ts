@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { signToken, SITE_URL } from '@/lib/leadmagnet-token'
 import { validateFormProtection } from '@/lib/form-protection'
+import { mailConfigured, sendMail } from '@/lib/scaleway-mail'
 
 /**
  * POST /api/unverzichtbar/signup
@@ -50,9 +51,9 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const resendKey = process.env.RESEND_API_KEY
-    if (!resendKey) {
-      console.error('[unverzichtbar/signup] RESEND_API_KEY not set')
+    const mailReady = mailConfigured()
+    if (!mailReady) {
+      console.error('[unverzichtbar/signup] Scaleway mail (SCALEWAY_TEM_*) not configured')
       return NextResponse.json({ error: 'E-Mail-Versand nicht verfügbar.' }, { status: 500 })
     }
 
@@ -110,18 +111,11 @@ export async function POST(req: NextRequest) {
 </div>`,
     }
 
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    })
+    const res = await sendMail(payload)
 
     if (!res.ok) {
       const errBody = await res.text()
-      console.error('[unverzichtbar/signup] Resend error:', errBody)
+      console.error('[unverzichtbar/signup] Scaleway mail error:', errBody)
       return NextResponse.json(
         { error: 'E-Mail konnte nicht gesendet werden.' },
         { status: 502 }
@@ -129,7 +123,7 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await res.json()
-    console.log(`[unverzichtbar/signup] Confirm email sent to ${email} (Resend ID: ${result.id})`)
+    console.log(`[unverzichtbar/signup] Confirm email sent to ${email} (Scaleway ID: ${result.emails?.[0]?.id})`)
 
     return NextResponse.json({
       status: 'confirm_sent',

@@ -3,12 +3,13 @@ import { spawn } from 'child_process'
 import { writeFile } from 'fs/promises'
 import path from 'path'
 import { escapeHtml, isSuspiciousText, validateFormProtection } from '@/lib/form-protection'
+import { mailConfigured, sendMail } from '@/lib/scaleway-mail'
 
 /**
  * POST /api/contact
  *
  * Handles Erstgespräch form submissions:
- * 1. Sends notification email via Resend
+ * 1. Sends notification email via Scaleway
  * 2. Spawns enrichment pipeline (Research → Leadtime CRM)
  *
  * Body: { name, email, company, message?, actionCode? }
@@ -64,8 +65,8 @@ export async function POST(req: NextRequest) {
     const safeMessage = typeof message === 'string' ? message.trim() : ''
     const safeActionCode = typeof actionCode === 'string' ? actionCode.trim() : ''
 
-    const resendKey = process.env.RESEND_API_KEY
-    if (resendKey) {
+    const mailReady = mailConfigured()
+    if (mailReady) {
       const emailPayload = {
         from: 'Lukas Ebner Website <lukas@lukasebner.de>',
         to: ['lukas@lukasebner.de'],
@@ -81,14 +82,7 @@ export async function POST(req: NextRequest) {
         </div>`,
       }
 
-      fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(emailPayload),
-      }).catch((err) => console.error('[contact] Email notification failed:', err))
+      sendMail(emailPayload).catch((err) => console.error('[contact] Email notification failed:', err))
     }
 
     spawnEnrichPipeline(safeEmail, 'erstgespraech', {

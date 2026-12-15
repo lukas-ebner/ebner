@@ -8,7 +8,7 @@ Designed to be called daily by a scheduled task.
 Usage:
   python check-reminders.py [--dry-run] [--base-url https://lukasebner.de]
 
-Email sending requires RESEND_API_KEY in environment.
+Email sending requires SCALEWAY_TEM_SECRET_KEY and SCALEWAY_TEM_PROJECT_ID in environment.
 If no key is set, prints reminders to stdout (useful for testing).
 """
 
@@ -54,23 +54,26 @@ def mark_reminders_sent(base_url: str, codes: list[str]):
         print(f"  ✗ Error marking reminders: {e}")
 
 
-def send_email_resend(to_email: str, subject: str, html: str, api_key: str):
-    """Send email via Resend API."""
+def send_email(to_email: str, subject: str, html: str, api_key: str):
+    """Send email via Scaleway Transactional Email (Paris)."""
+    import re
     import urllib.request
     payload = json.dumps({
-        "from": f"{FROM_NAME} <{FROM_EMAIL}>",
-        "to": [to_email],
-        "reply_to": REPLY_TO,
+        "project_id": os.environ.get("SCALEWAY_TEM_PROJECT_ID", ""),
+        "from": {"name": FROM_NAME, "email": FROM_EMAIL},
+        "to": [{"email": to_email}],
         "subject": subject,
         "html": html,
+        "text": re.sub(r"\s+", " ", re.sub(r"<[^>]*>", " ", html)).strip(),
+        "additional_headers": [{"key": "Reply-To", "value": REPLY_TO}],
     }).encode()
     req = urllib.request.Request(
-        "https://api.resend.com/emails",
+        "https://api.scaleway.com/transactional-email/v1alpha1/regions/fr-par/emails",
         data=payload,
         method="POST",
     )
     req.add_header("Content-Type", "application/json")
-    req.add_header("Authorization", f"Bearer {api_key}")
+    req.add_header("X-Auth-Token", api_key)
     with urllib.request.urlopen(req, timeout=15) as resp:
         return json.loads(resp.read().decode())
 
@@ -158,15 +161,15 @@ def main():
 
     print(f"  → {len(pending)} reminder(s) pending")
 
-    resend_key = os.environ.get("RESEND_API_KEY")
+    mail_key = os.environ.get("SCALEWAY_TEM_SECRET_KEY") if os.environ.get("SCALEWAY_TEM_PROJECT_ID") else None
     sent_codes = []
 
     for entry in pending:
         subject, html = build_reminder_email(entry)
 
-        if args.dry_run or not resend_key:
-            if not resend_key and not args.dry_run:
-                print("  ⚠ No RESEND_API_KEY set – printing instead of sending")
+        if args.dry_run or not mail_key:
+            if not mail_key and not args.dry_run:
+                print("  ⚠ No SCALEWAY_TEM_* set – printing instead of sending")
             print(f"\n  📧 To: {entry['email']}")
             print(f"     Subject: {subject}")
             print(f"     Code: {entry['code']} | Company: {entry.get('company')} | Days left: {entry['daysLeft']}")
@@ -174,8 +177,8 @@ def main():
                 sent_codes.append(entry["code"])
         else:
             try:
-                result = send_email_resend(entry["email"], subject, html, resend_key)
-                print(f"  ✓ Sent reminder to {entry['email']} (id: {result.get('id', '?')})")
+                result = send_email(entry["email"], subject, html, mail_key)
+                print(f"  ✓ Sent reminder to {entry['email']} (id: {(result.get('emails') or [{}])[0].get('id', '?')})")
                 sent_codes.append(entry["code"])
             except Exception as e:
                 print(f"  ✗ Failed to send to {entry['email']}: {e}")

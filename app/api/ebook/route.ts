@@ -3,11 +3,12 @@ import { spawn } from 'child_process'
 import { writeFile } from 'fs/promises'
 import path from 'path'
 import { validateFormProtection } from '@/lib/form-protection'
+import { mailConfigured, sendMail } from '@/lib/scaleway-mail'
 
 /**
  * POST /api/ebook
  *
- * Sends the "Cost of Chaos" ebook PDF to the given email address via Resend.
+ * Sends the "Cost of Chaos" ebook PDF to the given email address via Scaleway.
  * Then spawns the enrichment pipeline in the background (Research → Leadtime CRM).
  *
  * Body: { email: string, utm?: { utm_source?, utm_medium?, utm_campaign?, utm_content?, utm_term?, gclid? } }
@@ -47,9 +48,9 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const resendKey = process.env.RESEND_API_KEY
-    if (!resendKey) {
-      console.error('[ebook] RESEND_API_KEY not set')
+    const mailReady = mailConfigured()
+    if (!mailReady) {
+      console.error('[ebook] Scaleway mail (SCALEWAY_TEM_*) not configured')
       return NextResponse.json(
         { error: 'E-Mail-Versand ist aktuell nicht verfügbar.' },
         { status: 500 }
@@ -100,18 +101,11 @@ export async function POST(req: NextRequest) {
 </div>`,
     }
 
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    })
+    const res = await sendMail(payload)
 
     if (!res.ok) {
       const errBody = await res.text()
-      console.error('[ebook] Resend error:', errBody)
+      console.error('[ebook] Scaleway mail error:', errBody)
       return NextResponse.json(
         { error: 'E-Mail konnte nicht gesendet werden.' },
         { status: 502 }
@@ -119,7 +113,7 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await res.json()
-    console.log(`[ebook] Email sent to ${email} (Resend ID: ${result.id})`)
+    console.log(`[ebook] Email sent to ${email} (Scaleway ID: ${result.emails?.[0]?.id})`)
 
     // Spawn enrichment pipeline in background (Research → Leadtime CRM)
     spawnEnrichPipeline(email, 'ebook', utm)

@@ -8,7 +8,7 @@ Usage:
   python strategy-pipeline.py --test          # Run with sample data
   python strategy-pipeline.py --test-email    # Test with actual Resend delivery
 
-Env vars: ANTHROPIC_API_KEY, SERPER_API_KEY, RESEND_API_KEY
+Env vars: ANTHROPIC_API_KEY, SERPER_API_KEY, SCALEWAY_TEM_SECRET_KEY, SCALEWAY_TEM_PROJECT_ID
 """
 
 import json
@@ -57,7 +57,9 @@ load_env()
 
 SERPER_KEY = os.environ.get("SERPER_API_KEY", "")
 ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
-RESEND_KEY = os.environ.get("RESEND_API_KEY", "")
+TEM_KEY = os.environ.get("SCALEWAY_TEM_SECRET_KEY", "")
+TEM_PROJECT = os.environ.get("SCALEWAY_TEM_PROJECT_ID", "")
+TEM_URL = "https://api.scaleway.com/transactional-email/v1alpha1/regions/fr-par/emails"
 
 # ── Paths ──
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -479,13 +481,13 @@ def register_code_locally(code: str, email: str, company: str, deadline_iso: str
 
 
 # ══════════════════════════════════════════════════════════
-#  STEP 5: EMAIL VIA RESEND
+#  STEP 5: EMAIL VIA SCALEWAY (Paris)
 # ══════════════════════════════════════════════════════════
 
 def send_paper_email(email: str, company_name: str, pdf_path: str, action_code: str, deadline: str):
-    """Send the strategy paper download link via Resend."""
-    if not RESEND_KEY:
-        log("  ⚠ RESEND_API_KEY not set – skipping email")
+    """Send the strategy paper download link via Scaleway Transactional Email."""
+    if not (TEM_KEY and TEM_PROJECT):
+        log("  ⚠ SCALEWAY_TEM_* not set – skipping email")
         return False
 
     company_ref = company_name or "dein Unternehmen"
@@ -495,8 +497,9 @@ def send_paper_email(email: str, company_name: str, pdf_path: str, action_code: 
     download_url = f"https://lukasebner.de/api/papers/{pdf_filename}"
 
     payload = {
-        "from": "Lukas Ebner <lukas@lukasebner.de>",
-        "to": [email],
+        "project_id": TEM_PROJECT,
+        "from": {"name": "Lukas Ebner", "email": "lukas@lukasebner.de"},
+        "to": [{"email": email}],
         "subject": f"Dein persönliches Strategiepapier{' für ' + company_name if company_name else ''}",
         "html": f"""<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; color: #1a1a1a;">
 
@@ -533,15 +536,15 @@ def send_paper_email(email: str, company_name: str, pdf_path: str, action_code: 
 
     try:
         result = http_post(
-            "https://api.resend.com/emails",
+            TEM_URL,
             payload,
             {
-                "Authorization": f"Bearer {RESEND_KEY}",
+                "X-Auth-Token": TEM_KEY,
                 "Content-Type": "application/json"
             },
             timeout=30
         )
-        log(f"  ✓ Email sent to {email} (Resend ID: {result.get('id', '?')})")
+        log(f"  ✓ Email sent to {email} (Scaleway ID: {(result.get('emails') or [{}])[0].get('id', '?')})")
         return True
     except Exception as e:
         log(f"  ✗ Email failed: {e}")
