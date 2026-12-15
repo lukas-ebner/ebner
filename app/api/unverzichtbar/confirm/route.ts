@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyToken, signToken, SITE_URL } from '@/lib/leadmagnet-token'
+import { escapeHtml } from '@/lib/form-protection'
 import { createLead } from '@/lib/leadtime'
+import { mailConfigured, sendMail } from '@/lib/scaleway-mail'
 
 /**
  * GET /api/unverzichtbar/confirm?token=...
@@ -24,27 +26,7 @@ export async function GET(req: NextRequest) {
 
   const { email, name, company } = payload
 
-  // 1. Fire-and-forget CRM lead creation (Organization + Project, or ticket fallback)
-  //    UTM/gclid wurden beim signup in den Token persistiert und kommen
-  //    hier wieder raus — Attribution durchgehend bis ins CRM.
-  createLead({
-    email,
-    name,
-    company,
-    source: 'website-unverzichtbar',
-    utm: {
-      utm_source: payload.utm_source,
-      utm_medium: payload.utm_medium,
-      utm_campaign: payload.utm_campaign,
-      utm_content: payload.utm_content,
-      utm_term: payload.utm_term,
-      gclid: payload.gclid,
-    },
-  }).catch((err) =>
-    console.error('[unverzichtbar/confirm] CRM lead creation failed:', err)
-  )
-
-  // 2. Build signed download tokens (7d validity each)
+  // 1. Build signed download tokens (7d validity each)
   const files = ['unverzichtbar.epub', 'unverzichtbar.pdf', 'unverzichtbar.m4b']
   const downloadLinks = files.reduce<Record<string, string>>((acc, file) => {
     const dlToken = signToken(email, 'unverzichtbar', 'download', 60 * 60 * 24 * 7, { file })
@@ -52,9 +34,9 @@ export async function GET(req: NextRequest) {
     return acc
   }, {})
 
-  // 3. Send download email via Resend
-  const resendKey = process.env.RESEND_API_KEY
-  if (resendKey) {
+  // 2. Send download email via Scaleway
+  const mailReady = mailConfigured()
+  if (mailReady) {
     const firstName = name?.trim().split(/\s+/)[0] || ''
     const greeting = firstName ? `Hi ${firstName},` : 'Hi,'
 
@@ -62,9 +44,10 @@ export async function GET(req: NextRequest) {
       from: 'Lukas Ebner <lukas@lukasebner.de>',
       to: [email],
       subject: 'Hier ist dein Buch – eBook, PDF, Audiobook',
+      text: `${greeting}\n\nHier sind deine Download-Links für „(Un)verzichtbar“. Sie gelten sieben Tage.\n\n${files.map(file => file + '\n' + downloadLinks[file]).join('\n\n')}\n\nLukas`,
       html: `<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; color: #1a1a1a;">
 
-  <p style="font-size: 16px; line-height: 1.6;">${greeting}</p>
+  <p style="font-size: 16px; line-height: 1.6;">${escapeHtml(greeting)}</p>
 
   <p style="font-size: 16px; line-height: 1.6;">
     bestätigt. Hier sind deine drei Formate von <strong>„(Un)verzichtbar"</strong>:
@@ -94,13 +77,6 @@ export async function GET(req: NextRequest) {
     dann hast du sie dauerhaft.
   </p>
 
-  <p style="font-size: 16px; line-height: 1.6; margin-top: 24px;">
-    Ein Hinweis: In den nächsten Wochen schicke ich dir ein paar kurze Notizen zum Buch
-    &ndash; was Thomas gerade durchmacht, warum der Mittelteil der härteste ist,
-    wo du dich vermutlich selbst wiedererkennst. Kein Newsletter-Zwang; du kannst jederzeit
-    abbestellen.
-  </p>
-
   <p style="font-size: 16px; line-height: 1.6; margin-top: 24px;">Lukas</p>
 
   <div style="margin-top: 32px; padding-top: 16px; border-top: 1px solid #E8E5DE;">
@@ -111,31 +87,43 @@ export async function GET(req: NextRequest) {
     }
 
     try {
-      const res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(mailPayload),
-      })
-
-      if (!res.ok) {
-        const errBody = await res.text()
-        console.error('[unverzichtbar/confirm] Download-mail Resend error:', errBody)
-      } else {
-        const result = await res.json()
-        console.log(
-          `[unverzichtbar/confirm] Download email sent to ${email} (Resend ID: ${result.id})`
-        )
-      }
-    } catch (err) {
-      console.error('[unverzichtbar/confirm] Failed to send download mail:', err)
+      const id = await sendMail(mailPayload)
+      console.log('[unverzichtbar/confirm] Scaleway accepted', id)
+    } catch (error) {
+      console.error('[unverzichtbar/confirm] Mail failed', error instanceof Error ? error.message : 'unknown')
+      return deliveryError()
     }
   } else {
-    console.warn('[unverzichtbar/confirm] RESEND_API_KEY not set, skipping download mail')
+    return deliveryError()
   }
+
+  // 3. Start CRM enrichment only after acceptance, so a failed delivery can be retried (Organization + Project, or ticket fallback)
+  //    UTM/gclid wurden beim signup in den Token persistiert und kommen
+  //    hier wieder raus — Attribution durchgehend bis ins CRM.
+  createLead({
+    email,
+    name,
+    company,
+    source: 'website-unverzichtbar',
+    utm: {
+      utm_source: payload.utm_source,
+      utm_medium: payload.utm_medium,
+      utm_campaign: payload.utm_campaign,
+      utm_content: payload.utm_content,
+      utm_term: payload.utm_term,
+      gclid: payload.gclid,
+    },
+  }).catch((err) =>
+    console.error('[unverzichtbar/confirm] CRM lead creation failed:', err)
+  )
 
   // 4. Redirect to thank-you page (absolute URL to avoid Docker container hostname)
   return NextResponse.redirect(`${SITE_URL}/unverzichtbar/danke`)
+}
+
+function deliveryError() {
+  return new NextResponse('Die Download-Mail konnte nicht verschickt werden. Bitte öffne den Bestätigungslink in ein paar Minuten erneut.', {
+    status: 502,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+  })
 }

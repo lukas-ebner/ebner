@@ -3,12 +3,13 @@ import { spawn } from 'child_process'
 import { writeFile } from 'fs/promises'
 import path from 'path'
 import { escapeHtml, isSuspiciousText, validateFormProtection } from '@/lib/form-protection'
+import { sendMail } from '@/lib/scaleway-mail'
 
 /**
  * POST /api/contact
  *
  * Handles Erstgespräch form submissions:
- * 1. Sends notification email via Resend
+ * 1. Sends notification email via Scaleway
  * 2. Spawns enrichment pipeline (Research → Leadtime CRM)
  *
  * Body: { name, email, company, message?, actionCode? }
@@ -64,12 +65,12 @@ export async function POST(req: NextRequest) {
     const safeMessage = typeof message === 'string' ? message.trim() : ''
     const safeActionCode = typeof actionCode === 'string' ? actionCode.trim() : ''
 
-    const resendKey = process.env.RESEND_API_KEY
-    if (resendKey) {
+    try {
       const emailPayload = {
         from: 'Lukas Ebner Website <lukas@lukasebner.de>',
         to: ['lukas@lukasebner.de'],
         subject: `Erstgespräch-Anfrage von ${safeName} (${safeCompany})`,
+        text: [safeName, safeEmail, safeCompany, safeMessage, safeActionCode].filter(Boolean).join('\n'),
         html: `<div style="font-family: -apple-system, sans-serif; max-width: 600px; color: #1a1a1a;">
           <h2 style="color: #F44900;">Neue Erstgespräch-Anfrage</h2>
           <p><strong>Name:</strong> ${escapeHtml(safeName)}</p>
@@ -81,14 +82,11 @@ export async function POST(req: NextRequest) {
         </div>`,
       }
 
-      fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(emailPayload),
-      }).catch((err) => console.error('[contact] Email notification failed:', err))
+      const id = await sendMail(emailPayload)
+      console.log('[contact] Scaleway accepted', id)
+    } catch (error) {
+      console.error('[contact] Notification failed', error instanceof Error ? error.message : 'unknown')
+      return NextResponse.json({ error: 'Anfrage konnte nicht versendet werden. Bitte versuche es später erneut.' }, { status: 502 })
     }
 
     spawnEnrichPipeline(safeEmail, 'erstgespraech', {
