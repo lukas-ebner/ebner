@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
 Strategy Paper Pipeline – Full E2E Flow
-Email + Quiz → Research → AI Analysis → PDF → Action Code → Email via Resend
+Email + Quiz → Research → AI Analysis → PDF → Action Code → Email via Scaleway
 
 Usage:
   python strategy-pipeline.py '{"email":"info@fracto.de","quiz":{...}}'
   python strategy-pipeline.py --test          # Run with sample data
-  python strategy-pipeline.py --test-email    # Test with actual Resend delivery
+  python strategy-pipeline.py --test-email    # Test with actual Scaleway delivery
 
 Env vars: ANTHROPIC_API_KEY, SERPER_API_KEY, SCALEWAY_TEM_SECRET_KEY, SCALEWAY_TEM_PROJECT_ID
 """
@@ -1037,7 +1037,7 @@ def run_pipeline(email: str, quiz: dict, send_email: bool = True, chat_context: 
     # ── Step 5: Send Email ──
     email_sent = False
     if send_email:
-        log("\n── STEP 5: Email via Resend ──")
+        log("\n── STEP 5: Email via Scaleway ──")
         email_sent = send_paper_email(email, company_name, pdf_path, code, deadline_display)
     else:
         log("\n── STEP 5: Email skipped (send_email=False) ──")
