@@ -12,6 +12,8 @@ Env vars: ANTHROPIC_API_KEY, SERPER_API_KEY, SCALEWAY_TEM_SECRET_KEY, SCALEWAY_T
 """
 
 import json
+from html import escape
+from urllib.parse import quote
 import sys
 import os
 import re
@@ -484,23 +486,25 @@ def register_code_locally(code: str, email: str, company: str, deadline_iso: str
 #  STEP 5: EMAIL VIA SCALEWAY (Paris)
 # ══════════════════════════════════════════════════════════
 
-def send_paper_email(email: str, company_name: str, pdf_path: str, action_code: str, deadline: str):
+def send_paper_email(email: str, company_name: str, pdf_path: str):
     """Send the strategy paper download link via Scaleway Transactional Email."""
     if not (TEM_KEY and TEM_PROJECT):
         log("  ⚠ SCALEWAY_TEM_* not set – skipping email")
         return False
 
-    company_ref = company_name or "dein Unternehmen"
+    company_name = " ".join((company_name or "").splitlines())
+    company_ref = escape(company_name)
 
     # Build download link (served by /api/papers/[slug])
     pdf_filename = Path(pdf_path).name
-    download_url = f"https://lukasebner.de/api/papers/{pdf_filename}"
+    download_url = f"https://lukasebner.de/api/papers/{quote(pdf_filename)}"
 
     payload = {
         "project_id": TEM_PROJECT,
         "from": {"name": "Lukas Ebner", "email": "lukas@lukasebner.de"},
         "to": [{"email": email}],
         "subject": f"Dein persönliches Strategiepapier{' für ' + company_name if company_name else ''}",
+        "text": f"Dein persönliches Strategiepapier ist fertig.\n\n{download_url}\n\nLukas",
         "html": f"""<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; color: #1a1a1a;">
 
   <p style="font-size: 16px; line-height: 1.6;">Hi{' ' + company_ref if company_name else ''},</p>
@@ -512,18 +516,6 @@ def send_paper_email(email: str, company_name: str, pdf_path: str, action_code: 
   </p>
 
   <p style="font-size: 16px; line-height: 1.6;">Darin findest du eine detaillierte Auswertung mit konkreten Handlungsempfehlungen für die Bereiche Operations, Systeme und KI-Readiness.</p>
-
-  <div style="background: #F5F5F0; padding: 20px; margin: 24px 0; border-left: 4px solid #F44900;">
-    <p style="margin: 0 0 8px 0; font-size: 13px; color: #7a7a7a; text-transform: uppercase; letter-spacing: 1px;">Dein Aktionscode</p>
-    <p style="margin: 0 0 8px 0; font-size: 24px; font-weight: bold; color: #F44900;">{action_code}</p>
-    <p style="margin: 0; font-size: 14px; color: #4a4a4a;">Strategy Workshop für 500 € statt 1.000 € · gültig bis {deadline}</p>
-  </div>
-
-  <p style="font-size: 16px; line-height: 1.6;">
-    <a href="https://lukasebner.de/erstgespraech" style="color: #F44900; font-weight: bold;">→ Erstgespräch buchen</a> und den Aktionscode eingeben.
-  </p>
-
-  <p style="font-size: 16px; line-height: 1.6;">Kein Pitch, kein Verkaufsgespräch. Einfach ein ehrliches Gespräch darüber, was bei euch als nächstes dran ist.</p>
 
   <p style="font-size: 16px; line-height: 1.6; margin-top: 32px;">Lukas</p>
 
@@ -544,10 +536,14 @@ def send_paper_email(email: str, company_name: str, pdf_path: str, action_code: 
             },
             timeout=30
         )
-        log(f"  ✓ Email sent to {email} (Scaleway ID: {(result.get('emails') or [{}])[0].get('id', '?')})")
+        message_id = result["emails"][0]["id"]
+        if not isinstance(message_id, str) or not message_id.strip():
+            raise ValueError("Missing TEM message ID")
+        log(f"  ✓ Scaleway accepted mail (ID {message_id})")
         return True
     except Exception as e:
-        log(f"  ✗ Email failed: {e}")
+        # HTTP errors may contain private provider response bodies.
+        log(f"  ✗ Email failed ({type(e).__name__})")
         return False
 
 
@@ -1038,7 +1034,7 @@ def run_pipeline(email: str, quiz: dict, send_email: bool = True, chat_context: 
     email_sent = False
     if send_email:
         log("\n── STEP 5: Email via Scaleway ──")
-        email_sent = send_paper_email(email, company_name, pdf_path, code, deadline_display)
+        email_sent = send_paper_email(email, company_name, pdf_path)
     else:
         log("\n── STEP 5: Email skipped (send_email=False) ──")
 

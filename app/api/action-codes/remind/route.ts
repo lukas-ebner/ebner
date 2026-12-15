@@ -13,7 +13,7 @@ import path from 'path'
  *   → Marks reminders as sent (called after actually sending emails)
  *   → Body: { codes: ["FRACTO-A3F2B1", ...] }
  *
- * The actual email sending happens externally (Scheduled Task / Scaleway / etc.)
+ * The actual email sending happens externally (Scheduled Task / Resend / etc.)
  * This route just manages the reminder state.
  */
 

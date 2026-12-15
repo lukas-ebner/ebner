@@ -61,6 +61,7 @@ export async function POST(req: NextRequest) {
       from: 'Lukas Ebner <lukas@lukasebner.de>',
       to: [email],
       subject: 'Dein Report: The Cost of Chaos in Professional Services',
+      text: 'Hier ist dein Report „The Cost of Chaos in Professional Services“.\n\nhttps://lukasebner.de/images/ebook/ebook.pdf\n\nLukas',
       html: `<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; color: #1a1a1a;">
 
   <p style="font-size: 16px; line-height: 1.6;">Hi,</p>
@@ -79,19 +80,6 @@ export async function POST(req: NextRequest) {
     <li>Konkrete Maßnahmen, die du sofort umsetzen kannst</li>
   </ul>
 
-  <div style="background: #F5F5F0; padding: 20px; margin: 24px 0; border-left: 4px solid #F44900;">
-    <p style="margin: 0 0 8px 0; font-size: 14px; color: #7a7a7a;">Der Report ist der erste Schritt. Wenn du wissen willst, wo dein Unternehmen konkret steht, mach den kostenlosen Freiheitstest auf meiner Seite.</p>
-    <p style="margin: 0;">
-      <a href="https://lukasebner.de" style="color: #F44900; font-weight: bold; text-decoration: none;">→ Zum Freiheitstest</a>
-    </p>
-  </div>
-
-  <p style="font-size: 16px; line-height: 1.6;">Wenn du Fragen hast oder über die Ergebnisse sprechen willst &ndash; meld dich einfach.</p>
-
-  <p style="font-size: 16px; line-height: 1.6;">
-    <a href="https://lukasebner.de/erstgespraech" style="color: #F44900; font-weight: bold; text-decoration: none;">→ Kostenloses Erstgespräch buchen</a>
-  </p>
-
   <p style="font-size: 16px; line-height: 1.6; margin-top: 32px;">Lukas</p>
 
   <div style="margin-top: 32px; padding-top: 16px; border-top: 1px solid #E8E5DE;">
@@ -101,19 +89,13 @@ export async function POST(req: NextRequest) {
 </div>`,
     }
 
-    const res = await sendMail(payload)
-
-    if (!res.ok) {
-      const errBody = await res.text()
-      console.error('[ebook] Scaleway mail error:', errBody)
-      return NextResponse.json(
-        { error: 'E-Mail konnte nicht gesendet werden.' },
-        { status: 502 }
-      )
+    try {
+      const id = await sendMail(payload)
+      console.log('[ebook] Scaleway accepted', id)
+    } catch (error) {
+      console.error('[ebook] Mail failed', error instanceof Error ? error.message : 'unknown')
+      return NextResponse.json({ error: 'E-Mail konnte nicht gesendet werden.' }, { status: 502 })
     }
-
-    const result = await res.json()
-    console.log(`[ebook] Email sent to ${email} (Scaleway ID: ${result.emails?.[0]?.id})`)
 
     // Spawn enrichment pipeline in background (Research → Leadtime CRM)
     spawnEnrichPipeline(email, 'ebook', utm)

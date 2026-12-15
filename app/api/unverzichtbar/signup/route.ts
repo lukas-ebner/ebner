@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { signToken, SITE_URL } from '@/lib/leadmagnet-token'
-import { validateFormProtection } from '@/lib/form-protection'
+import { escapeHtml, validateFormProtection } from '@/lib/form-protection'
 import { mailConfigured, sendMail } from '@/lib/scaleway-mail'
 
 /**
@@ -78,9 +78,10 @@ export async function POST(req: NextRequest) {
       from: 'Lukas Ebner <lukas@lukasebner.de>',
       to: [email],
       subject: 'Kurz bestätigen – dann bekommst du das Buch',
+      text: `${greeting}\n\nBitte bestätige deine Anfrage für „(Un)verzichtbar“ innerhalb von 48 Stunden.\n${confirmUrl}\n\nFalls du das Buch nicht angefordert hast, kannst du diese Mail ignorieren.\nLukas`,
       html: `<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; color: #1a1a1a;">
 
-  <p style="font-size: 16px; line-height: 1.6;">${greeting}</p>
+  <p style="font-size: 16px; line-height: 1.6;">${escapeHtml(greeting)}</p>
 
   <p style="font-size: 16px; line-height: 1.6;">
     du hast <strong>„(Un)verzichtbar"</strong> angefordert &ndash; den Unternehmer-Roman
@@ -111,19 +112,13 @@ export async function POST(req: NextRequest) {
 </div>`,
     }
 
-    const res = await sendMail(payload)
-
-    if (!res.ok) {
-      const errBody = await res.text()
-      console.error('[unverzichtbar/signup] Scaleway mail error:', errBody)
-      return NextResponse.json(
-        { error: 'E-Mail konnte nicht gesendet werden.' },
-        { status: 502 }
-      )
+    try {
+      const id = await sendMail(payload)
+      console.log('[unverzichtbar/signup] Scaleway accepted', id)
+    } catch (error) {
+      console.error('[unverzichtbar/signup] Mail failed', error instanceof Error ? error.message : 'unknown')
+      return NextResponse.json({ error: 'E-Mail konnte nicht gesendet werden.' }, { status: 502 })
     }
-
-    const result = await res.json()
-    console.log(`[unverzichtbar/signup] Confirm email sent to ${email} (Scaleway ID: ${result.emails?.[0]?.id})`)
 
     return NextResponse.json({
       status: 'confirm_sent',
